@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>말로 쓰는 장보기·할일 메모</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    }
+
+    body {
+      background-color: #f4f6f8;
+      color: #1a1a1a;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    header {
+      background-color: #1b64da;
+      color: #ffffff;
+      padding: 18px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+
+    header h1 {
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .clear-btn {
+      background-color: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .clear-btn:active {
+      background-color: rgba(255, 255, 255, 0.35);
+    }
+
+    /* 수동 입력창 */
+    .manual-input-box {
+      display: flex;
+      padding: 12px 16px;
+      background-color: #ffffff;
+      border-bottom: 1px solid #e1e4e8;
+      gap: 8px;
+    }
+
+    .manual-input-box input {
+      flex: 1;
+      font-size: 18px;
+      padding: 10px 14px;
+      border: 2px solid #d0d7de;
+      border-radius: 10px;
+      outline: none;
+    }
+
+    .manual-input-box input:focus {
+      border-color: #1b64da;
+    }
+
+    .manual-input-box button {
+      background-color: #333d4b;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 0 18px;
+      font-size: 17px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* 목록 영역 */
+    .list-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .empty-msg {
+      text-align: center;
+      color: #6b7684;
+      font-size: 18px;
+      margin-top: 60px;
+      line-height: 1.6;
+    }
+
+    ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    li {
+      background-color: #ffffff;
+      padding: 18px 20px;
+      border-radius: 14px;
+      font-size: 21px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+      transition: all 0.2s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    li:active {
+      transform: scale(0.98);
+    }
+
+    .item-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex: 1;
+    }
+
+    .checkbox {
+      width: 26px;
+      height: 26px;
+      border: 2.5px solid #1b64da;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* 완료된 항목 스타일 */
+    li.done {
+      background-color: #e9ecef;
+      color: #8b95a1;
+      box-shadow: none;
+    }
+
+    li.done .checkbox {
+      background-color: #8b95a1;
+      border-color: #8b95a1;
+    }
+
+    li.done .checkbox::after {
+      content: '✓';
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+    }
+
+    li.done .item-text {
+      text-decoration: line-through;
+    }
+
+    .delete-single {
+      background: none;
+      border: none;
+      color: #adb5bd;
+      font-size: 20px;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+
+    /* 하단 음성 인식 버튼 영역 */
+    .voice-area {
+      background-color: #ffffff;
+      padding: 16px 20px 24px;
+      border-top: 1px solid #e1e4e8;
+      text-align: center;
+    }
+
+    .status-text {
+      font-size: 15px;
+      color: #4e5968;
+      margin-bottom: 10px;
+      min-height: 20px;
+    }
+
+    .mic-btn {
+      width: 100%;
+      background-color: #1b64da;
+      color: #ffffff;
+      border: none;
+      border-radius: 16px;
+      padding: 18px;
+      font-size: 21px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 4px 12px rgba(27, 100, 218, 0.3);
+      cursor: pointer;
+    }
+
+    .mic-btn.listening {
+      background-color: #e03131;
+      box-shadow: 0 4px 12px rgba(224, 49, 49, 0.35);
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.02); }
+      100% { transform: scale(1); }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🛒 챙길 목록</h1>
+    <button class="clear-btn" onclick="clearCompleted()">완료 항목 삭제</button>
+  </header>
+
+  <div class="manual-input-box">
+    <input type="text" id="manualInput" placeholder="직접 입력 (예: 우유)" onkeypress="handleKeyPress(event)" />
+    <button onclick="addManualItem()">추가</button>
+  </div>
+
+  <div class="list-container">
+    <ul id="todoList"></ul>
+    <div id="emptyMsg" class="empty-msg">
+      아직 목록이 없습니다.<br />
+      아래 <b>[말로 추가하기]</b> 버튼을 누르고<br />
+      필요한 물건을 말씀해 보세요!
+    </div>
+  </div>
+
+  <div class="voice-area">
+    <div id="statusText" class="status-text">버튼을 누르고 말씀하세요 (예: 사과 두부 세제)</div>
+    <button id="micBtn" class="mic-btn" onclick="toggleVoice()">
+      <span>🎤</span> <span id="micBtnText">말로 추가하기</span>
+    </button>
+  </div>
+
+  <script>
+    let items = JSON.parse(localStorage.getItem('voice_checklist_items')) || [];
+    let recognition = null;
+    let isListening = false;
+
+    const todoListEl = document.getElementById('todoList');
+    const emptyMsgEl = document.getElementById('emptyMsg');
+    const statusTextEl = document.getElementById('statusText');
+    const micBtnEl = document.getElementById('micBtn');
+    const micBtnTextEl = document.getElementById('micBtnText');
+
+    // 음성 인식 초기화 (Chrome / Samsung Internet 지원)
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'ko-KR';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        isListening = true;
+        micBtnEl.classList.add('listening');
+        micBtnTextEl.textContent = '듣고 있습니다... (말씀하세요)';
+        statusTextEl.textContent = '예: "계란 한 판이랑 콩나물, 파스"';
+      };
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        statusTextEl.textContent = `인식됨: "${transcript}"`;
+        parseAndAddItems(transcript);
+      };
+
+      recognition.onerror = (event) => {
+        statusTextEl.textContent = '음성 인식 오류: 마이크 권한을 허용했는지 확인해 주세요.';
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        micBtnEl.classList.remove('listening');
+        micBtnTextEl.textContent = '말로 추가하기';
+      };
+    } else {
+      statusTextEl.textContent = '이 브라우저는 음성 인식을 지원하지 않습니다. 크롬을 사용해 주세요.';
+      micBtnEl.disabled = true;
+    }
+
+    function toggleVoice() {
+      if (!recognition) return;
+      if (isListening) {
+        recognition.stop();
+      } else {
+        recognition.start();
+      }
+    }
+
+    // 말한 문장을 여러 항목으로 분리하여 추가
+    function parseAndAddItems(text) {
+      // '그리고', '이랑', '랑', '하고', 쉼표 등을 기준으로 분리
+      const cleaned = text
+        .replace(/사야\s*돼|사야\s*해|챙겨야\s*해|필요해|사자/g, '')
+        .replace(/\s+(그리고|이랑|랑|하고|및)\s+/g, ',');
+
+      const parts = cleaned
+        .split(/[,.\n]+/)
+        .map(s => s.trim())
+        .filter(s => s.length > 0);
+
+      parts.forEach(part => {
+        items.unshift({
+          id: Date.now() + Math.random(),
+          text: part,
+          done: false
+        });
+      });
+
+      saveAndRender();
+    }
+
+    function addManualItem() {
+      const input = document.getElementById('manualInput');
+      const val = input.value.trim();
+      if (!val) return;
+      items.unshift({
+        id: Date.now(),
+        text: val,
+        done: false
+      });
+      input.value = '';
+      saveAndRender();
+    }
+
+    function handleKeyPress(e) {
+      if (e.key === 'Enter') addManualItem();
+    }
+
+    function toggleItem(id) {
+      items = items.map(item => {
+        if (item.id === id) {
+          return { ...item, done: !item.done };
+        }
+        return item;
+      });
+      saveAndRender();
+    }
+
+    function deleteSingle(e, id) {
+      e.stopPropagation();
+      items = items.filter(item => item.id !== id);
+      saveAndRender();
+    }
+
+    function clearCompleted() {
+      items = items.filter(item => !item.done);
+      saveAndRender();
+    }
+
+    function saveAndRender() {
+      // 미완료 항목은 위로, 완료(취소선) 항목은 맨 아래로 정렬
+      const activeItems = items.filter(item => !item.done);
+      const doneItems = items.filter(item => item.done);
+      items = [...activeItems, ...doneItems];
+
+      localStorage.setItem('voice_checklist_items', JSON.stringify(items));
+      render();
+    }
+
+    function render() {
+      todoListEl.innerHTML = '';
+      if (items.length === 0) {
+        emptyMsgEl.style.display = 'block';
+        return;
+      }
+      emptyMsgEl.style.display = 'none';
+
+      items.forEach(item => {
+        const li = document.createElement('li');
+        if (item.done) li.classList.add('done');
+        li.onclick = () => toggleItem(item.id);
+
+        li.innerHTML = `
+          <div class="item-left">
+            <div class="checkbox"></div>
+            <span class="item-text">${escapeHtml(item.text)}</span>
+          </div>
+          <button class="delete-single" onclick="deleteSingle(event, ${item.id})" title="삭제">✕</button>
+        `;
+        todoListEl.appendChild(li);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // 초기 렌더링
+    render();
+  </script>
+</body>
+</html>
