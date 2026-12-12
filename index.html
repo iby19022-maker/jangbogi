@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#1b64da" />
   <title>챙길 목록</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <style>
     * {
       box-sizing: border-box;
@@ -66,7 +66,7 @@
     .tab-btn {
       background-color: rgba(255, 255, 255, 0.18);
       color: #ffffff;
-      border: none;
+      border: 2px solid transparent;
       border-radius: 10px;
       padding: 8px 0;
       font-size: 18px;
@@ -75,10 +75,26 @@
       transition: all 0.15s ease;
     }
 
+    /* 비어 있는 현재 선택 탭 */
     .tab-btn.active {
       background-color: #ffffff;
       color: #1b64da;
       box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+    }
+
+    /* 기록이 있는 탭 (녹색 표시) */
+    .tab-btn.has-items {
+      background-color: #12b886;
+      color: #ffffff;
+      border-color: #96f2d7;
+    }
+
+    /* 기록이 있는 탭이면서 현재 선택된 탭 */
+    .tab-btn.has-items.active {
+      background-color: #099268;
+      color: #ffffff;
+      border-color: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
     }
 
     /* 수동 입력창 */
@@ -133,12 +149,12 @@
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 6px; /* 항목 간 간격 축소 */
+      gap: 6px;
     }
 
     li {
       background-color: #ffffff;
-      padding: 11px 14px; /* 항목 내부 상하 여백 축소 */
+      padding: 11px 14px;
       border-radius: 10px;
       font-size: 19px;
       font-weight: 600;
@@ -287,7 +303,6 @@
   </div>
 
   <script>
-    // PWA 서비스 워커 등록
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./service-worker.js').catch((err) => {
@@ -296,7 +311,6 @@
       });
     }
 
-    // 1~4번 목록 데이터 구조
     let currentTab = 1;
     let allLists = JSON.parse(localStorage.getItem('voice_checklist_tabs')) || {
       1: [],
@@ -307,7 +321,7 @@
 
     let recognition = null;
     let isListening = false;
-    let userStopped = false; // 사용자가 직접 종료 버튼을 눌렀는지 여부
+    let userStopped = false;
 
     const todoListEl = document.getElementById('todoList');
     const emptyMsgEl = document.getElementById('emptyMsg');
@@ -316,13 +330,12 @@
     const micBtnTextEl = document.getElementById('micBtnText');
     const manualInputEl = document.getElementById('manualInput');
 
-    // 음성 인식 초기화 (연속 인식 모드)
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
       recognition.lang = 'ko-KR';
-      recognition.continuous = true;     // 말을 잠시 멈춰도 끊기지 않고 계속 인식
-      recognition.interimResults = false; // 확정된 문장 단위로 깔끔하게 추가
+      recognition.continuous = true;
+      recognition.interimResults = false;
 
       recognition.onstart = () => {
         isListening = true;
@@ -332,7 +345,6 @@
       };
 
       recognition.onresult = (event) => {
-        // 새로 확정된 마지막 구절만 가져와서 즉시 목록에 추가
         for (let i = event.resultIndex; i < event.results.length; i++) {
           if (event.results[i].isFinal) {
             const transcript = event.results[i][0].transcript;
@@ -347,11 +359,9 @@
           userStopped = true;
           statusTextEl.textContent = '마이크 권한이 차단되었습니다. 브라우저 설정에서 허용해 주세요.';
         }
-        // 'no-speech'(잠시 침묵) 등의 일시적 오류는 onend에서 자동 재시작됨
       };
 
       recognition.onend = () => {
-        // 사용자가 직접 버튼을 눌러 끄지 않았다면 자동으로 다시 녹음 재개
         if (!userStopped) {
           try {
             recognition.start();
@@ -381,17 +391,18 @@
       }
     }
 
-    // 1, 2, 3, 4 탭 전환
-    function switchTab(tabNum) {
-      currentTab = tabNum;
+    function updateTabStates() {
       for (let i = 1; i <= 4; i++) {
         const btn = document.getElementById(`tab-${i}`);
-        if (i === tabNum) {
-          btn.classList.add('active');
-        } else {
-          btn.classList.remove('active');
-        }
+        const hasItems = Array.isArray(allLists[i]) && allLists[i].length > 0;
+
+        btn.classList.toggle('active', i === currentTab);
+        btn.classList.toggle('has-items', hasItems);
       }
+    }
+
+    function switchTab(tabNum) {
+      currentTab = tabNum;
       document.getElementById('currentTabLabel').textContent = `(${tabNum}번)`;
       document.getElementById('emptyTabNum').textContent = `${tabNum}번`;
       manualInputEl.placeholder = `${tabNum}번 목록에 직접 입력`;
@@ -469,6 +480,8 @@
     }
 
     function render() {
+      updateTabStates();
+
       const currentItems = allLists[currentTab] || [];
       todoListEl.innerHTML = '';
       if (currentItems.length === 0) {
