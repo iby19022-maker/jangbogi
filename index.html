@@ -130,7 +130,7 @@
       cursor: pointer;
     }
 
-    /* 목록 영역 (간격 축소) */
+    /* 목록 영역 */
     .list-container {
       flex: 1;
       overflow-y: auto;
@@ -234,6 +234,9 @@
       color: #4e5968;
       margin-bottom: 8px;
       min-height: 18px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .mic-btn {
@@ -291,12 +294,12 @@
     <div id="emptyMsg" class="empty-msg">
       <b id="emptyTabNum">1번</b> 목록이 비어 있습니다.<br />
       아래 <b>[말로 추가하기]</b> 버튼을 누르고<br />
-      필요한 물건을 말씀해 보세요!
+      필요한 내용을 말씀해 보세요!
     </div>
   </div>
 
   <div class="voice-area">
-    <div id="statusText" class="status-text">버튼을 누르고 말씀하세요 (종료할 때 다시 누름)</div>
+    <div id="statusText" class="status-text">버튼을 누르고 말씀하세요 (최대 30초, 다시 누르면 멈춤)</div>
     <button id="micBtn" class="mic-btn" onclick="toggleVoice()">
       <span>🎤</span> <span id="micBtnText">말로 추가하기</span>
     </button>
@@ -322,6 +325,10 @@
     let recognition = null;
     let isListening = false;
     let userStopped = false;
+    let accumulatedParts = []; // 녹음 중 인식된 문장들을 한 칸으로 합치기 위한 배열
+    let autoStopTimer = null;
+    let countdownInterval = null;
+    let remainingSeconds = 30;
 
     const todoListEl = document.getElementById('todoList');
     const emptyMsgEl = document.getElementById('emptyMsg');
@@ -335,44 +342,47 @@
       recognition = new SpeechRecognition();
       recognition.lang = 'ko-KR';
       recognition.continuous = true;
-      recognition.interimResults = false;
+      recognition.interimResults = true;
 
       recognition.onstart = () => {
         isListening = true;
         micBtnEl.classList.add('listening');
-        micBtnTextEl.textContent = '듣고 있습니다... (누르면 종료)';
-        statusTextEl.textContent = `${currentTab}번 목록에 기록 중입니다. 다 말하면 버튼을 누르세요.`;
+        micBtnTextEl.textContent = `듣고 있습니다... (${remainingSeconds}초 후 자동 멈춤)`;
       };
 
       recognition.onresult = (event) => {
+        let interimText = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript.trim();
           if (event.results[i].isFinal) {
-            const transcript = event.results[i][0].transcript;
-            statusTextEl.textContent = `추가됨: "${transcript.trim()}" (계속 말씀하세요)`;
-            parseAndAddItems(transcript);
+            if (transcript) accumulatedParts.push(transcript);
+          } else {
+            interimText += transcript;
           }
+        }
+        const preview = [...accumulatedParts, interimText].filter(Boolean).join(' ');
+        if (preview) {
+          statusTextEl.textContent = `인식 중: "${preview}"`;
         }
       };
 
       recognition.onerror = (event) => {
         if (event.error === 'not-allowed') {
-          userStopped = true;
           statusTextEl.textContent = '마이크 권한이 차단되었습니다. 브라우저 설정에서 허용해 주세요.';
+          stopVoiceSession(false);
         }
       };
 
       recognition.onend = () => {
+        // 30초 만료나 수동 클릭이 아니라 브라우저가 중간에 끊었을 때만 자동 재개
         if (!userStopped) {
           try {
             recognition.start();
           } catch (e) {
-            isListening = false;
+            finishVoiceUI();
           }
         } else {
-          isListening = false;
-          micBtnEl.classList.remove('listening');
-          micBtnTextEl.textContent = '말로 추가하기';
-          statusTextEl.textContent = '녹음이 종료되었습니다.';
+          finishVoiceUI();
         }
       };
     } else {
@@ -383,12 +393,88 @@
     function toggleVoice() {
       if (!recognition) return;
       if (isListening) {
-        userStopped = true;
-        recognition.stop();
+        // 30초 이전에 다시 누르면 즉시 멈추고 한 칸으로 저장
+        stopVoiceSession(true);
       } else {
-        userStopped = false;
-        recognition.start();
+        startVoiceSession();
       }
+    }
+
+    function startVoiceSession() {
+      userStopped = false;
+      accumulatedParts = [];
+      remainingSeconds = 30;
+      statusTextEl.textContent = `${currentTab}번 목록에 기록 중... (다시 누르면 멈춤)`;
+
+      clearTimers();
+
+      // 1초마다 남은 시간 표시 갱신
+      countdownInterval = setInterval(() => {
+        remainingSeconds--;
+        if (remainingSeconds > 0 && isListening) {
+          micBtnTextEl.textContent = `듣고 있습니다... (${remainingSeconds}초 후 자동 멈춤)`;
+        }
+      }, 1000);
+
+      // 30초가 지나면 자동으로 멈춤
+      autoStopTimer = setTimeout(() => {
+        if (isListening) {
+          stopVoiceSession(true);
+        }
+      }, 30000);
+
+      try {
+        recognition.start();
+      } catch (e) {
+        console.log(e);
+      }
+    }
+
+    function stopVoiceSession(shouldSave) {
+      userStopped = true;
+      clearTimers();
+      try {
+        recognition.stop();
+      } catch (e) {}
+
+      if (shouldSave) {
+        const singleLineText = accumulatedParts.join(' ').replace(/\s+/g, ' ').trim();
+        accumulatedParts = [];
+        if (singleLineText) {
+          addSingleLineItem(singleLineText);
+          statusTextEl.textContent = `한 칸으로 저장 완료: "${singleLineText}"`;
+        } else {
+          statusTextEl.textContent = '인식된 음성이 없어 저장하지 않았습니다.';
+        }
+      }
+      finishVoiceUI();
+    }
+
+    function finishVoiceUI() {
+      isListening = false;
+      micBtnEl.classList.remove('listening');
+      micBtnTextEl.textContent = '말로 추가하기';
+    }
+
+    function clearTimers() {
+      if (autoStopTimer) {
+        clearTimeout(autoStopTimer);
+        autoStopTimer = null;
+      }
+      if (countdownInterval) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+      }
+    }
+
+    // 줄바꿈/분리 없이 전체 문장을 한 칸(1개 항목)에 그대로 추가
+    function addSingleLineItem(text) {
+      allLists[currentTab].unshift({
+        id: Date.now() + Math.random(),
+        text: text,
+        done: false
+      });
+      saveAndRender();
     }
 
     function updateTabStates() {
@@ -407,42 +493,16 @@
       document.getElementById('emptyTabNum').textContent = `${tabNum}번`;
       manualInputEl.placeholder = `${tabNum}번 목록에 직접 입력`;
       if (isListening) {
-        statusTextEl.textContent = `${tabNum}번 목록에 기록 중입니다. 다 말하면 버튼을 누르세요.`;
+        statusTextEl.textContent = `${tabNum}번 목록에 기록 중... (다시 누르면 멈춤)`;
       }
       render();
-    }
-
-    function parseAndAddItems(text) {
-      const cleaned = text
-        .replace(/사야\s*돼|사야\s*해|챙겨야\s*해|필요해|사자/g, '')
-        .replace(/\s+(그리고|이랑|랑|하고|및)\s+/g, ',');
-
-      const parts = cleaned
-        .split(/[,.\n]+/)
-        .map(s => s.trim())
-        .filter(s => s.length > 0);
-
-      parts.forEach(part => {
-        allLists[currentTab].unshift({
-          id: Date.now() + Math.random(),
-          text: part,
-          done: false
-        });
-      });
-
-      saveAndRender();
     }
 
     function addManualItem() {
       const val = manualInputEl.value.trim();
       if (!val) return;
-      allLists[currentTab].unshift({
-        id: Date.now(),
-        text: val,
-        done: false
-      });
+      addSingleLineItem(val);
       manualInputEl.value = '';
-      saveAndRender();
     }
 
     function handleKeyPress(e) {
